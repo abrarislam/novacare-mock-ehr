@@ -270,6 +270,58 @@ def reschedule(appointment_id: str, body: RescheduleRequest, request: Request,
     }
 
 
+INSURANCE = {
+    "PAT-001": {"coverage_status": "active", "plan_name": "BlueShield PPO Gold", "member_id_last4": "4821",
+                "copay": "$25 primary care, $50 specialist", "effective_through": d(180),
+                "preauth_required_for": []},
+    "PAT-002": {"coverage_status": "active", "plan_name": "Aetna HMO Silver", "member_id_last4": "7730",
+                "copay": "$30 primary care, $60 specialist", "effective_through": d(90),
+                "preauth_required_for": ["Cardiology Consult"]},
+    "PAT-003": {"coverage_status": "inactive", "plan_name": "UnitedHealth EPO", "member_id_last4": "1195",
+                "copay": None, "effective_through": d(-10),
+                "preauth_required_for": []},
+    # PAT-004 has no insurance on file.
+}
+
+
+@app.get("/patients/{patient_id}/insurance")
+def get_insurance(patient_id: str, request: Request, x_api_key: str | None = Header(None)):
+    pid = patient_id.strip().upper()
+    guard(request, x_api_key, pid)
+    if pid not in PATIENTS:
+        audit(request, "get_insurance", pid, "patient_not_found")
+        error(404, "patient_not_found", "No patient found with that ID.")
+
+    ins = INSURANCE.get(pid)
+    if not ins:
+        audit(request, "get_insurance", pid, "no_insurance_on_file")
+        return {"patient_id": pid, "coverage_status": "none_on_file", "preauth_required": False,
+                "summary_text": "We don't have insurance on file for you. You can add it in the patient portal "
+                                "under Insurance > My plans."}
+
+    audit(request, "get_insurance", pid, ins["coverage_status"])
+    preauth = ins["preauth_required_for"]
+    if ins["coverage_status"] == "active":
+        summary = (f"Your {ins['plan_name']} plan is active through {ins['effective_through']}. "
+                   f"Co-pays: {ins['copay']}.")
+        if preauth:
+            summary += f" Pre-authorization is required for: {', '.join(preauth)}."
+    else:
+        summary = (f"Your {ins['plan_name']} plan shows as inactive since {ins['effective_through']}. "
+                   "Please update your insurance in the patient portal or contact our team.")
+    return {
+        "patient_id": pid,
+        "coverage_status": ins["coverage_status"],
+        "plan_name": ins["plan_name"],
+        "member_id_last4": ins["member_id_last4"],  # never the full member ID
+        "copay": ins["copay"],
+        "effective_through": ins["effective_through"],
+        "preauth_required": bool(preauth),
+        "preauth_required_for": preauth,
+        "summary_text": summary,
+    }
+
+
 _SEED = (copy.deepcopy(APPOINTMENTS), copy.deepcopy(SLOTS))
 
 
