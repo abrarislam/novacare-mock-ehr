@@ -128,7 +128,7 @@ def guard(request: Request, api_key: str | None, patient_id: str | None = None):
 
     # Outage simulation: env flag for the whole API, or a magic patient id.
     if SIMULATE_OUTAGE or patient_id == "PAT-500":
-        error(503, "ehr_unavailable", "The EHR system is temporarily unavailable.", headers={"Retry-After": "30"})
+        error(503, "ehr_unavailable", "The EHR system is temporarily unavailable.", headers={"Retry-After": "2"})
 
 
 def audit(request: Request, action: str, patient_id: str | None, result: str):
